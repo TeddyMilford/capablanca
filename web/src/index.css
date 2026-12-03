@@ -1,0 +1,204 @@
+@import "tailwindcss";
+@import "@lichess-org/chessground/assets/chessground.base.css";
+@import "@lichess-org/chessground/assets/chessground.brown.css";
+@import "@lichess-org/chessground/assets/chessground.cburnett.css";
+
+@theme {
+  --color-win-face: #c0c0c0;
+  --color-win-light: #ffffff;
+  --color-win-highlight: #dfdfdf;
+  --color-win-shadow: #808080;
+  --color-win-dark: #000000;
+  --color-win-navy: #000080;
+  --color-win-link: #0000ee;
+  --color-win-link-visited: #551a8b;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, Helvetica, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+:root {
+  --page-bg: #d4d0c8;
+  --page-fg: #000000;
+  --page-muted: #404040;
+  --page-border: #808080;
+  --page-link: #0000ee;
+  --page-link-visited: #551a8b;
+  --panel-bg: #f4f4f2;
+  --panel-fg: #000000;
+  --panel-subtle-bg: #e9e9e6;
+  --input-bg: #f4f4f2;
+  --input-fg: #000000;
+  --error-fg: #b91c1c;
+}
+
+html.night {
+  --page-bg: #000000;
+  --page-fg: #e5e5e5;
+  --page-muted: #9a9a9a;
+  --page-border: #333333;
+  --page-link: #6ea8fe;
+  --page-link-visited: #b88cff;
+  --panel-bg: #0d0d0d;
+  --panel-fg: #e5e5e5;
+  --panel-subtle-bg: #141414;
+  --input-bg: #141414;
+  --input-fg: #e5e5e5;
+  --error-fg: #f87171;
+}
+
+@layer base {
+  html,
+  body {
+    background: var(--page-bg);
+    color: var(--page-fg);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.4;
+    margin: 0;
+    padding: 0;
+  }
+
+  a {
+    color: var(--page-link);
+    text-decoration: underline;
+  }
+
+  a:visited {
+    color: var(--page-link-visited);
+  }
+}
+
+/* Windows 95 bevel utilities */
+.win-raised {
+  background: var(--color-win-face);
+  color: #000000;
+  box-shadow:
+    inset -1px -1px var(--color-win-dark),
+    inset 1px 1px var(--color-win-light),
+    inset -2px -2px var(--color-win-shadow),
+    inset 2px 2px var(--color-win-highlight);
+}
+
+.win-sunken {
+  background: var(--input-bg);
+  color: var(--input-fg);
+  box-shadow:
+    inset -1px -1px var(--color-win-light),
+    inset 1px 1px var(--color-win-shadow),
+    inset -2px -2px var(--color-win-highlight),
+    inset 2px 2px var(--color-win-dark);
+}
+
+/* Classic Win95 etched gray dialog group (stays #c0c0c0 gray, not white) */
+.win-group {
+  background: var(--color-win-face);
+  color: #000000;
+  border: 1px solid var(--color-win-shadow);
+  box-shadow:
+    inset 1px 1px var(--color-win-light),
+    1px 1px var(--color-win-light);
+}
+
+.win-muted {
+  color: #3a3a3a;
+}
+
+.win-sunken-panel {
+  background: var(--panel-bg);
+  color: var(--panel-fg);
+  box-shadow:
+    inset -1px -1px var(--color-win-light),
+    inset 1px 1px var(--color-win-shadow),
+    inset -2px -2px var(--color-win-highlight),
+    inset 2px 2px var(--color-win-dark);
+}
+
+.win-sunken-face {
+  background: var(--color-win-face);
+  color: #000000;
+  box-shadow:
+    inset -1px -1px var(--color-win-light),
+    inset 1px 1px var(--color-win-shadow);
+}
+
+.win-btn {
+  background: var(--color-win-face);
+  color: #000000;
+  border: 0;
+  padding: 3px 10px;
+  font-size: 13px;
+  cursor: pointer;
+  box-shadow:
+    inset -1px -1px var(--color-win-dark),
+    inset 1px 1px var(--color-win-light),
+    inset -2px -2px var(--color-win-shadow),
+    inset 2px 2px var(--color-win-highlight);
+}
+
+.win-btn:active:not(:disabled) {
+  box-shadow:
+    inset -1px -1px var(--color-win-light),
+    inset 1px 1px var(--color-win-dark),
+    inset -2px -2px var(--color-win-highlight),
+    inset 2px 2px var(--color-win-shadow);
+  padding: 4px 9px 2px 11px;
+}
+
+.win-btn:focus-visible {
+  outline: 1px dotted #000000;
+  outline-offset: -4px;
+}
+
+.win-btn:disabled {
+  color: var(--color-win-shadow);
+  text-shadow: 1px 1px 0 var(--color-win-light);
+  cursor: default;
+}
+
+/* Win95 default/primary dialog button outer ring */
+.win-btn-primary:not(:disabled) {
+  outline: 1px solid #000000;
+}
+
+/* Win95 selected/active toggle or tab button */
+.win-btn-active {
+  background: var(--color-win-navy) !important;
+  color: #ffffff !important;
+  box-shadow:
+    inset -1px -1px var(--color-win-light),
+    inset 1px 1px var(--color-win-dark),
+    inset -2px -2px var(--color-win-highlight),
+    inset 2px 2px var(--color-win-shadow) !important;
+}
+
+/* Chessground sizing inside Win95 window — generous desktop-first size, fits viewport without scrolling */
+:root {
+  --board-size: clamp(440px, min(700px, 58vw, calc(100vh - 235px)), 700px);
+}
+
+.cg-wrap {
+  width: var(--board-size);
+  height: var(--board-size);
+}
+
+.board-slot {
+  width: var(--board-size);
+  height: var(--board-size);
+}
+
+.side-panel-height {
+  height: calc(var(--board-size) + 112px);
+}
+
+/* Muted slate board palette in night mode so it is easy on the eyes */
+html.night cg-board {
+  background-color: #3a424c;
+  background-image:
+    repeating-conic-gradient(#6b7785 0% 25%, #3a424c 0% 50%);
+  background-size: 25% 25%;
+}
+
+html.night .cg-wrap coords {
+  color: #d4dce4;
+  text-shadow: 0 1px 1px #000000;
+}
