@@ -29,7 +29,7 @@ export function EvalBar({ evaluation, orientation, locked = false }: EvalBarProp
       style={{ height: "var(--board-size)" }}
       title={
         locked
-          ? "Advantage bar is disabled during live rated games (available in Practice mode or after the game)"
+          ? "Advantage bar unavailable"
           : evaluation
             ? `Stockfish eval (White): ${evaluation.eval_text}`
             : "Advantage bar"

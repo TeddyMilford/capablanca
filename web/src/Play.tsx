@@ -1767,12 +1767,8 @@ export function Play({
                       <Button
                         size="sm"
                         onClick={handleUndo}
-                        disabled={busy || game.moves.length === 0 || game.rated}
-                        title={
-                          game.rated
-                            ? "Undo is disabled in rated games (use Practice mode)"
-                            : "Undo your last move"
-                        }
+                        disabled={busy || game.moves.length === 0}
+                        title="Undo your last move"
                       >
                         Undo Move
                       </Button>
@@ -1873,14 +1869,6 @@ export function Play({
                 {!game ? (
                   <div className="win-group p-2 win-muted flex-1">
                     Start or open a game to review your mistakes with Stockfish.
-                  </div>
-                ) : game.rated && !game.is_over ? (
-                  <div className="win-group p-2 win-muted flex-1">
-                    <div className="font-bold text-black mb-1">
-                      Rated game in progress
-                    </div>
-                    Finish this rated game before running Stockfish review, or start a{" "}
-                    <strong className="text-black">Practice</strong> game to review anytime.
                   </div>
                 ) : !review ? (
                   <div className="win-group p-2 flex-1 flex flex-col justify-between">

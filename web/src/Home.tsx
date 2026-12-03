@@ -242,27 +242,6 @@ export function Home({
           bodyClassName="flex-1 flex flex-col justify-between gap-2.5 text-[12px]"
         >
           <div className="win-group p-2.5 flex flex-col gap-2.5">
-            {/* Mode */}
-            <div className="grid grid-cols-[110px_1fr] items-center gap-2">
-              <span className="font-bold">Game Mode</span>
-              <div className="grid grid-cols-2 gap-1.5">
-                <Button
-                  size="sm"
-                  variant={config.rated ? "active" : "default"}
-                  onClick={() => onChangeConfig({ ...config, rated: true })}
-                >
-                  Rated (Elo ladder)
-                </Button>
-                <Button
-                  size="sm"
-                  variant={!config.rated ? "active" : "default"}
-                  onClick={() => onChangeConfig({ ...config, rated: false })}
-                >
-                  Practice (unrated)
-                </Button>
-              </div>
-            </div>
-
             {/* Play as color */}
             <div className="grid grid-cols-[110px_1fr] items-center gap-2">
               <span className="font-bold">Play As</span>

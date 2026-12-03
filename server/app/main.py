@@ -445,11 +445,6 @@ def create_app(
     @app.post("/api/games/{game_id}/undo")
     def undo_move(game_id: str) -> dict:
         session = get_session(game_id)
-        if session.rated and not session.is_over:
-            raise HTTPException(
-                status_code=400,
-                detail="Undo is disabled in rated games. Start a practice game to undo freely.",
-            )
         if not session.undo_to_player_turn():
             raise HTTPException(status_code=400, detail="Nothing to undo.")
         persist(session)
@@ -498,11 +493,6 @@ def create_app(
     @app.get("/api/games/{game_id}/eval")
     def get_game_eval(game_id: str, ply: int | None = None) -> dict:
         session = get_session(game_id)
-        if session.rated and not session.is_over:
-            raise HTTPException(
-                status_code=400,
-                detail="Eval bar is disabled during live rated games.",
-            )
         ply_fens, _ = session.ply_positions()
         idx = len(ply_fens) - 1 if ply is None else max(0, min(ply, len(ply_fens) - 1))
 
@@ -531,11 +521,6 @@ def create_app(
     @app.post("/api/games/{game_id}/review")
     def run_game_review(game_id: str, req: ReviewRequest | None = None) -> dict:
         session = get_session(game_id)
-        if session.rated and not session.is_over:
-            raise HTTPException(
-                status_code=400,
-                detail="Finish the rated game before running Stockfish review (or start a practice game).",
-            )
         force = bool(req.force) if req is not None else False
         cached = database.get_review(game_id)
         if (

@@ -61,7 +61,7 @@ export function loadLastPlayedConfig(): GameConfig | null {
           : "random",
       autoElo: typeof parsed.autoElo === "boolean" ? parsed.autoElo : true,
       targetElo: typeof parsed.targetElo === "number" ? parsed.targetElo : 1500,
-      rated: typeof parsed.rated === "boolean" ? parsed.rated : true,
+      rated: true, // every lobby game counts toward Elo
       sighted: typeof parsed.sighted === "boolean" ? parsed.sighted : false,
       replyDelaySec:
         typeof parsed.replyDelaySec === "string" ? parsed.replyDelaySec : "0.8",

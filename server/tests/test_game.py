@@ -279,15 +279,20 @@ def test_practice_vs_rated_and_stockfish_review_quiz(tmp_path) -> None:
     app = create_app(db=db, opponent=FirstLegalOpponent())
     client = TestClient(app)
 
-    # Rated game blocks undo and mid-game Stockfish review / eval bar
+    # Rated games allow undo, mid-game review and eval bar, and still count for Elo
     rated = client.post(
         "/api/games",
         json={"player_color": "white", "target_elo": 1500, "rated": True},
     ).json()
     client.post(f"/api/games/{rated['id']}/move", json={"move": "e4"})
-    assert client.post(f"/api/games/{rated['id']}/undo").status_code == 400
-    assert client.post(f"/api/games/{rated['id']}/review").status_code == 400
-    assert client.get(f"/api/games/{rated['id']}/eval").status_code == 400
+    client.post(f"/api/games/{rated['id']}/move", json={"move": "d4"})
+    undone = client.post(f"/api/games/{rated['id']}/undo")
+    assert undone.status_code == 200
+    assert undone.json()["assists"]["undo"] == 1
+    assert client.post(f"/api/games/{rated['id']}/review").status_code in (200, 503)
+    assert client.get(f"/api/games/{rated['id']}/eval").status_code in (200, 503)
+    finished = client.post(f"/api/games/{rated['id']}/resign").json()
+    assert finished["rating_delta"] is not None and finished["rating_delta"] < 0
 
     # Practice game allows mid-game Stockfish review (and imported PGN is unrated/practice)
     blunder_pgn = "1. e4 e5 2. Qh5 Nf6 3. Qg4 Nxg4"
