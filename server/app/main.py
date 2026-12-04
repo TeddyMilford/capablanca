@@ -11,7 +11,7 @@ from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
 from app.db import Database
-from app.game import GameSession, parse_move
+from app.game import GameSession, legal_dests, parse_move, promotion_dests
 from app.opponent import Maia3Opponent, Opponent
 from app.review import analyze_game, eval_fen_white, evaluate_retry, find_stockfish
 
@@ -44,6 +44,8 @@ class MoveRequest(BaseModel):
     move: str
     elapsed_ms: int | None = Field(default=None, ge=0)
     opponent_delay_ms: int | None = Field(default=None, ge=0)
+    # Bot resigns when the player's win chance is at least this percent (0 = never).
+    bot_resign_pct: int = Field(default=0, ge=0, le=99)
 
 
 class FlagRequest(BaseModel):
@@ -52,6 +54,11 @@ class FlagRequest(BaseModel):
 
 class SaveGameRequest(BaseModel):
     name: str | None = None
+
+
+class AnalysisRequest(BaseModel):
+    fen: str
+    move: str = ""
 
 
 class ReviewRequest(BaseModel):
@@ -185,6 +192,34 @@ def create_app(
             "status": "ok",
             "opponent": engine.name,
             "stockfish_available": find_stockfish() is not None,
+        }
+
+    @app.post("/api/analysis")
+    def analysis_move(req: AnalysisRequest) -> dict:
+        """Stateless free-play board: legal moves for a FEN, optionally after one move."""
+        try:
+            board = chess.Board(req.fen)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid FEN: {exc}") from exc
+        san: str | None = None
+        last_move: list[str] | None = None
+        if req.move.strip():
+            try:
+                move = parse_move(board, req.move)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            san = board.san(move)
+            board.push(move)
+            last_move = [chess.square_name(move.from_square), chess.square_name(move.to_square)]
+        return {
+            "fen": board.fen(),
+            "san": san,
+            "last_move": last_move,
+            "turn": "white" if board.turn == chess.WHITE else "black",
+            "in_check": board.is_check(),
+            "is_over": board.is_game_over(),
+            "legal_dests": legal_dests(board),
+            "promotion_dests": promotion_dests(board),
         }
 
     @app.get("/api/profile")
@@ -409,6 +444,14 @@ def create_app(
         player_move_san = session.push_move(move)
         opponent_move_san: str | None = None
         before_reply: dict | None = None
+
+        if not session.is_over and req.bot_resign_pct > 0 and find_stockfish():
+            white_pct = eval_fen_white(session.board.fen())["white_pct"]
+            player_pct = white_pct if session.player_color == "white" else 100 - white_pct
+            if player_pct >= req.bot_resign_pct:
+                session.opponent_resign()
+                persist(session)
+                return session.to_dict(player_move_san=player_move_san)
 
         if not session.is_over:
             before_reply = session.position_snapshot()

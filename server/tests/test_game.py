@@ -410,3 +410,59 @@ def test_clocks_increment_flag_and_abort(tmp_path) -> None:
     assert flagged["result"] == "0-1"
     assert flagged["white_time_ms"] == 0
     assert flagged["rating_delta"] < 0
+
+
+def test_bot_resigns_when_player_is_winning(tmp_path) -> None:
+    import pytest
+    from app.review import find_stockfish
+
+    if find_stockfish() is None:
+        pytest.skip("Stockfish not installed")
+
+    db = Database(tmp_path / "resign.db")
+    client = TestClient(create_app(db=db, opponent=FirstLegalOpponent()))
+    queen_up = "1nb1kbn1/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w Q - 0 1"  # queen + both rooks up
+
+    # Threshold off: bot keeps playing even when lost.
+    g = client.post("/api/games", json={"player_color": "white", "starting_fen": queen_up}).json()
+    res = client.post(f"/api/games/{g['id']}/move", json={"move": "e4", "bot_resign_pct": 0}).json()
+    assert res["is_over"] is False
+    assert res["opponent_move_san"] is not None
+
+    # Threshold on: bot resigns instead of replying.
+    g = client.post("/api/games", json={"player_color": "white", "starting_fen": queen_up}).json()
+    res = client.post(f"/api/games/{g['id']}/move", json={"move": "e4", "bot_resign_pct": 95}).json()
+    assert res["is_over"] is True
+    assert res["termination"] == "resign"
+    assert res["result"] == "1-0"
+    assert res["opponent_move_san"] is None
+
+    # Survives a reload from the database (resignation attributed to the bot).
+    reloaded = create_app(db=db, opponent=FirstLegalOpponent())
+    again = TestClient(reloaded).get(f"/api/games/{g['id']}").json()
+    assert again["result"] == "1-0" and again["termination"] == "resign"
+
+    # Even position: no resignation.
+    g = client.post("/api/games", json={"player_color": "white"}).json()
+    res = client.post(f"/api/games/{g['id']}/move", json={"move": "e4", "bot_resign_pct": 95}).json()
+    assert res["is_over"] is False
+
+
+def test_analysis_free_play_endpoint(tmp_path) -> None:
+    client = TestClient(create_app(db=Database(tmp_path / "a.db"), opponent=FirstLegalOpponent()))
+    start = chess.STARTING_FEN
+
+    root = client.post("/api/analysis", json={"fen": start}).json()
+    assert root["san"] is None and root["turn"] == "white"
+    assert "e2" in root["legal_dests"]
+
+    # Both sides can move; typed SAN works.
+    a = client.post("/api/analysis", json={"fen": start, "move": "e4"}).json()
+    assert a["san"] == "e4" and a["turn"] == "black" and a["last_move"] == ["e2", "e4"]
+    b = client.post("/api/analysis", json={"fen": a["fen"], "move": "e7e5"}).json()
+    assert b["san"] == "e5" and b["turn"] == "white"
+
+    # Illegal moves and bad FENs are rejected without side effects.
+    assert client.post("/api/analysis", json={"fen": start, "move": "Ke2"}).status_code == 400
+    assert client.post("/api/analysis", json={"fen": "nonsense"}).status_code == 400
+    assert client.get("/api/games").json()["games"] == []

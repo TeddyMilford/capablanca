@@ -359,6 +359,33 @@ export function Home({
               )}
             </div>
 
+            {/* Bot resignation */}
+            <div className="grid grid-cols-[110px_1fr] items-center gap-2">
+              <span className="font-bold">Bot Resigns</span>
+              <div className="grid grid-cols-4 gap-1.5">
+                {[
+                  { pct: 0, label: "Never" },
+                  { pct: 95, label: "95%" },
+                  { pct: 97, label: "97%" },
+                  { pct: 99, label: "99%" },
+                ].map((opt) => (
+                  <Button
+                    key={opt.pct}
+                    size="sm"
+                    variant={config.botResignPct === opt.pct ? "active" : "default"}
+                    onClick={() => onChangeConfig({ ...config, botResignPct: opt.pct })}
+                    title={
+                      opt.pct === 0
+                        ? "Maia always plays on"
+                        : `Maia resigns when your win chance reaches ${opt.pct}% (95% is roughly a clean piece up; 99% is crushing or forced mate)`
+                    }
+                  >
+                    {opt.label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+
             {/* Reply delay & sound */}
             <div className="grid grid-cols-[110px_1fr] items-center gap-2">
               <span className="font-bold">Reply Delay</span>

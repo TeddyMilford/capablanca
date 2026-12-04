@@ -305,6 +305,12 @@ class GameSession:
             self.finished_at = _now_iso()
             self.touch()
 
+    def opponent_resign(self) -> None:
+        if not self.is_over:
+            self.resigned_by = "black" if self.player_color == "white" else "white"
+            self.finished_at = _now_iso()
+            self.touch()
+
     def abort(self) -> bool:
         if self.is_over or len(self.board.move_stack) >= 2:
             return False

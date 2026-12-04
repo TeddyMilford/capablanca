@@ -9,6 +9,7 @@ export interface GameConfig {
   rated: boolean;
   sighted: boolean;
   replyDelaySec: string;
+  botResignPct: number; // 0 = bot never resigns
 }
 
 export interface TimePreset {
@@ -39,6 +40,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   rated: true,
   sighted: false,
   replyDelaySec: "0.8",
+  botResignPct: 97,
 };
 
 const LAST_PLAYED_KEY = "last_played_config_v1";
@@ -65,6 +67,7 @@ export function loadLastPlayedConfig(): GameConfig | null {
       sighted: typeof parsed.sighted === "boolean" ? parsed.sighted : false,
       replyDelaySec:
         typeof parsed.replyDelaySec === "string" ? parsed.replyDelaySec : "0.8",
+      botResignPct: typeof parsed.botResignPct === "number" ? parsed.botResignPct : 97,
     };
   } catch {
     return null;

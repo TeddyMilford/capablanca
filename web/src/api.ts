@@ -225,7 +225,7 @@ export function importPgn(params: {
 export function playMove(
   gameId: string,
   move: string,
-  opts?: { elapsed_ms?: number; opponent_delay_ms?: number }
+  opts?: { elapsed_ms?: number; opponent_delay_ms?: number; bot_resign_pct?: number }
 ): Promise<GameState> {
   return request<GameState>(`/api/games/${gameId}/move`, {
     method: "POST",
@@ -235,7 +235,26 @@ export function playMove(
       ...(opts?.opponent_delay_ms !== undefined
         ? { opponent_delay_ms: opts.opponent_delay_ms }
         : {}),
+      ...(opts?.bot_resign_pct !== undefined ? { bot_resign_pct: opts.bot_resign_pct } : {}),
     }),
+  });
+}
+
+export interface AnalysisPosition {
+  fen: string;
+  san: string | null;
+  last_move: [string, string] | null;
+  turn: Color;
+  in_check: boolean;
+  is_over: boolean;
+  legal_dests: Record<string, string[]>;
+  promotion_dests: string[];
+}
+
+export function analysisMove(fen: string, move = ""): Promise<AnalysisPosition> {
+  return request<AnalysisPosition>("/api/analysis", {
+    method: "POST",
+    body: JSON.stringify({ fen, move }),
   });
 }
 

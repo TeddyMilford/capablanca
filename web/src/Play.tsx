@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   abortGame,
+  analysisMove,
   claimDraw,
   createGame,
   deleteGame,
@@ -20,6 +21,7 @@ import {
   tryReviewMove,
   undoMove,
   updateProfile,
+  type AnalysisPosition,
   type Color,
   type GameReview,
   type GameState,
@@ -175,6 +177,10 @@ export function Play({
   const [savingOpen, setSavingOpen] = useState<boolean>(false);
   const [saveName, setSaveName] = useState<string>("");
   const [saveNotice, setSaveNotice] = useState<string>("");
+  // Free play on a finished game: moves made on top of a game position.
+  const [freeLine, setFreeLine] = useState<AnalysisPosition[]>([]);
+  // Legal moves for the game position free play starts from.
+  const [freeRoot, setFreeRoot] = useState<AnalysisPosition | null>(null);
   const [confirmingResign, setConfirmingResign] = useState<boolean>(false);
 
   // Live clock display state
@@ -551,9 +557,9 @@ export function Play({
           time_control_seconds: isSpar ? 0 : cfg.timeControlSeconds,
           increment_seconds: isSpar ? 0 : cfg.incrementSeconds,
         });
-        setConfig(cfg);
         setShowBoard(effectiveSighted);
         if (!isSpar) {
+          setConfig(cfg);
           saveLastPlayedConfig(cfg);
           setLastPlayed(cfg);
         }
@@ -756,6 +762,57 @@ export function Play({
     ]
   );
 
+  // Position the finished game is showing (final position, or an earlier ply).
+  const gameViewFen = game
+    ? viewPly !== null && viewPly < game.ply_fens.length - 1
+      ? (game.ply_fens[viewPly] ?? game.fen)
+      : game.fen
+    : "";
+  const freePlayActive = Boolean(game?.is_over) && view === "play";
+
+  const freePlayMove = useCallback(
+    async (raw: string) => {
+      const top = freeLine[freeLine.length - 1];
+      const fromFen = top ? top.fen : gameViewFen;
+      if (!fromFen) return;
+      try {
+        const next = await analysisMove(fromFen, raw);
+        setFreeLine((line) => [...line, next]);
+        setMoveText("");
+        setError("");
+        setPendingPromo(null);
+        playSound(soundForSan(next.san ?? ""), soundEnabled);
+      } catch (err) {
+        playSound("illegal", soundEnabled);
+        setError(err instanceof Error ? err.message : "Illegal move.");
+        setBoardResetKey((k) => k + 1);
+      }
+    },
+    [freeLine, gameViewFen, soundEnabled]
+  );
+
+  // Fetch legal moves for the game position free play would start from.
+  useEffect(() => {
+    if (!freePlayActive || !gameViewFen) {
+      setFreeRoot(null);
+      return;
+    }
+    let cancelled = false;
+    void analysisMove(gameViewFen)
+      .then((pos) => {
+        if (!cancelled) setFreeRoot(pos);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [freePlayActive, gameViewFen]);
+
+  // Changing game or stepping through the game drops the free-play line.
+  useEffect(() => {
+    setFreeLine([]);
+  }, [game?.id, viewPly]);
+
   const submitMove = useCallback(
     async (raw: string) => {
       const trimmed = raw.trim();
@@ -771,7 +828,11 @@ export function Play({
         setMoveText("");
         return;
       }
-      if (!game || game.is_over || busy || waitingReply) return;
+      if (game?.is_over) {
+        void freePlayMove(trimmed);
+        return;
+      }
+      if (!game || busy || waitingReply) return;
       const elapsedMs =
         game.time_control_seconds > 0 && game.moves.length >= 1
           ? Math.max(0, Date.now() - turnStartedAtRef.current)
@@ -786,6 +847,7 @@ export function Play({
         const next = await playMove(game.id, trimmed, {
           elapsed_ms: elapsedMs,
           opponent_delay_ms: replyDelayMs,
+          bot_resign_pct: config.botResignPct,
         });
         setMoveText("");
         applyWithReplyDelay(next);
@@ -804,11 +866,13 @@ export function Play({
     [
       applyWithReplyDelay,
       busy,
+      config,
       game,
       onSetNightMode,
       refreshProfile,
       refreshSavedGames,
       replyDelayMs,
+      freePlayMove,
       soundEnabled,
       waitingReply,
     ]
@@ -817,6 +881,15 @@ export function Play({
   const handleBoardDragMove = useCallback(
     (uci: string) => {
       if (!game) return;
+      if (game.is_over && !inReviewTab) {
+        const pos = freeLine[freeLine.length - 1] ?? freeRoot;
+        if (pos?.promotion_dests.includes(uci)) {
+          setPendingPromo(uci);
+          return;
+        }
+        void freePlayMove(uci);
+        return;
+      }
       if (inReviewQuiz && activeMistake) {
         if (activeMistake.promotion_dests.includes(uci)) {
           setPendingPromo(uci);
@@ -831,7 +904,17 @@ export function Play({
       }
       void submitMove(uci);
     },
-    [activeMistake, game, handleReviewTryMove, inReviewQuiz, submitMove]
+    [
+      activeMistake,
+      freeLine,
+      freePlayMove,
+      freeRoot,
+      game,
+      handleReviewTryMove,
+      inReviewQuiz,
+      inReviewTab,
+      submitMove,
+    ]
   );
 
   const handlePeek = useCallback(async () => {
@@ -1065,7 +1148,6 @@ export function Play({
       // Shortcuts that remain: p/P peek, lowercase r repeat, uppercase F flip.
       if (
         game &&
-        !game.is_over &&
         !inReviewTab &&
         /^[a-hNBRQKOo0-8x=+#-]$/.test(e.key)
       ) {
@@ -1073,6 +1155,16 @@ export function Play({
         setRightTab("notation");
         setMoveText((prev) => prev + e.key);
         window.setTimeout(() => moveInputRef.current?.focus(), 0);
+        return;
+      }
+      if (freeLine.length > 0 && !inReviewTab && e.key === "ArrowLeft") {
+        e.preventDefault();
+        setFreeLine((line) => line.slice(0, -1));
+        return;
+      }
+      if (freeLine.length > 0 && !inReviewTab && e.key === "Escape") {
+        e.preventDefault();
+        setFreeLine([]);
         return;
       }
       if (e.key === "p" || e.key === "P") {
@@ -1134,6 +1226,7 @@ export function Play({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
     activeMistakeIdx,
+    freeLine.length,
     boardVisible,
     canStepMoves,
     game,
@@ -1187,7 +1280,11 @@ export function Play({
   }
 
   // ACTIVE PLAY / BOARD VIEW
-  const canDragPieces = inReviewQuiz
+  const freeTop = freePlayActive && !inReviewTab ? freeLine[freeLine.length - 1] : undefined;
+  const freePos = freePlayActive && !inReviewTab ? (freeTop ?? freeRoot) : null;
+  const canDragPieces = freePos
+    ? !freePos.is_over
+    : inReviewQuiz
     ? Boolean(activeMistake && activeMistake.status === "pending" && !reviewLoading)
     : inReviewTab
       ? false
@@ -1200,29 +1297,39 @@ export function Play({
             game.turn === game.player_color
         );
 
-  const displayedFen = inReviewQuiz && activeMistake
+  const displayedFen = freeTop
+    ? freeTop.fen
+    : inReviewQuiz && activeMistake
     ? activeMistake.fen
     : inReviewTab && game
       ? (game.ply_fens[currentReviewPly] ?? game.fen)
       : game && isViewingHistory
         ? (game.ply_fens[activePly] ?? game.fen)
         : (game?.fen ?? "");
-  const displayedLastMove = inReviewQuiz && activeMistake
+  const displayedLastMove = freeTop
+    ? freeTop.last_move
+    : inReviewQuiz && activeMistake
     ? activeMistake.last_move
     : inReviewTab && game
       ? (game.ply_last_moves[currentReviewPly] ?? null)
       : game && isViewingHistory
         ? (game.ply_last_moves[activePly] ?? null)
         : (game?.last_move ?? null);
-  const displayedTurn: Color = inReviewQuiz
+  const displayedTurn: Color = freePos
+    ? freePos.turn
+    : inReviewQuiz
     ? (game?.player_color ?? "white")
     : (game?.turn ?? "white");
-  const displayedLegalDests = inReviewQuiz && activeMistake
+  const displayedLegalDests = freePos
+    ? freePos.legal_dests
+    : inReviewQuiz && activeMistake
     ? activeMistake.legal_dests
     : inReviewTab
       ? {}
       : (game?.legal_dests ?? {});
-  const displayedInCheck = inReviewQuiz && activeMistake
+  const displayedInCheck = freePos
+    ? freePos.in_check
+    : inReviewQuiz && activeMistake
     ? activeMistake.in_check
     : inReviewTab
       ? false
@@ -1545,13 +1652,13 @@ export function Play({
                     value={moveText}
                     onChange={(e) => setMoveText(e.target.value)}
                     placeholder="Type move (e.g. e4, Nf3, O-O)"
-                    disabled={!game || game.is_over}
+                    disabled={!game}
                     className="flex-1 min-w-0 font-mono"
                     autoComplete="off"
                   />
                   <Button
                     type="submit"
-                    disabled={!game || isLocked || game.is_over || !moveText.trim()}
+                    disabled={!game || (isLocked && !game.is_over) || !moveText.trim()}
                   >
                     Play Move
                   </Button>
@@ -1659,6 +1766,25 @@ export function Play({
                           {(game.rating_delta ?? 0) >= 0 ? "+" : ""}
                           {game.rating_delta})
                         </span>
+                      )}
+                    </div>
+                    <div className="text-[11px]">
+                      {freeLine.length === 0 ? (
+                        <span className="win-muted">
+                          Board is free: move either side to explore. Arrows step through the game.
+                        </span>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono">
+                            Free play: {freeLine.map((p) => p.san).join(" ")}
+                          </span>
+                          <Button size="sm" onClick={() => setFreeLine((l) => l.slice(0, -1))}>
+                            Undo (←)
+                          </Button>
+                          <Button size="sm" onClick={() => setFreeLine([])}>
+                            Back to game (Esc)
+                          </Button>
+                        </div>
                       )}
                     </div>
                     <div className="text-[11px] win-muted">
